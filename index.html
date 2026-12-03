@@ -86,6 +86,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
 .hot-more{position:absolute;display:flex;align-items:center;justify-content:center;gap:.6cqw;font:500 1cqw "Inter",sans-serif;color:rgba(255,255,255,.8);text-shadow:0 1px 4px rgba(0,0,0,.8)}
 .hot-more button{background:rgba(15,20,22,.55);border:1px solid rgba(255,255,255,.25);color:#f3f4f7;border-radius:999px;padding:.3cqw .9cqw;font:inherit;cursor:pointer}
 .hot-more button[aria-pressed="true"]{border-color:#ffc93c;color:#ffd75e}
+.hot-more .sep{width:1px;height:60%;background:rgba(255,255,255,.35);margin:0 .6cqw}
 .meta{position:relative;z-index:3;margin:0 auto;padding:0 16px 24px}
 @media (min-aspect-ratio:5/4){
   #start.art-ok{overflow:hidden}
@@ -179,8 +180,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
   <button class="hot reg" data-region="world" style="left:50.690%;top:52.734%;width:21.439%;height:10.417%;padding-right:4.91cqw">Svět</button>
   <button class="hot opt roundsBtn" style="left:27.907%;top:66.406%;width:21.330%;height:9.245%;padding-left:4.43cqw">počet kol: <b class="roundsVal">5</b></button>
   <button class="hot opt timeBtn" style="left:50.690%;top:66.406%;width:21.439%;height:9.245%;padding-left:4.36cqw">časový limit: <b class="timeVal">60 s</b></button>
-  <div class="hot-more" style="left:27.907%;top:76.172%;width:44.222%;height:4.297%">Další oblasti: <button data-region="europe">Evropa</button><button data-region="france">Francie</button></div>
-  <div class="hot-more" style="left:27.907%;top:91.6%;width:44.222%;height:4.297%">Panoramata: <button data-src="panoramax">Panoramax</button><button data-src="google">Google Street View</button></div>
+  <div class="hot-more" style="left:18%;top:76.172%;width:64%;height:4.297%">Další oblasti: <button data-region="europe">Evropa</button><button data-region="france">Francie</button><span class="sep"></span>Panoramata: <button data-src="panoramax">Panoramax</button><button data-src="google">Google Street View</button></div>
   <button class="hot play2 playBtn" style="left:39.244%;top:80.924%;width:21.512%;height:10.091%">HRÁT<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button>
 </div></div>
 <div class="scene" aria-hidden="true"><svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
