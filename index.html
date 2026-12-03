@@ -386,7 +386,7 @@ function googleLayers(){
 function lsGet(k){ try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } }
 function lsSet(k, v){ try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch(e){} }
 function mapyLayers(){
-  const k = lsGet("liv-mkey"); if (!k) return {};
+  const k = lsGet("liv-mkey"); if (!k || !mapyOk) return {};
   const attr = '<a href="https://api.mapy.com/copyright" target="_blank" rel="noopener">&copy; Seznam.cz a.s. a další</a>';
   const t = (set, size) => () => L.tileLayer(`https://api.mapy.com/v1/maptiles/${set}/${size}/{z}/{x}/{y}?apikey=${encodeURIComponent(k)}`, { minZoom:0, maxZoom:19, attribution:attr });
   const hi = (window.devicePixelRatio || 1) > 1 ? "256@2x" : "256";
@@ -399,7 +399,7 @@ function addBasemaps(m){
   const all = { ...mapyLayers(), ...googleLayers(), ...BASEMAPS }, layers = {};
   for (const k in all) layers[k] = all[k]();
   // with a key, its map is the default: Mapy.com first, then Google
-  const store = lsGet("liv-mkey") ? (googleReady ? "liv-base-mg" : "liv-base-m") : googleReady ? "liv-base-g" : "liv-base";
+  const store = mapyOk ? (googleReady ? "liv-base-mg" : "liv-base-m") : googleReady ? "liv-base-g" : "liv-base";
   const saved = lsGet(store); const first = layers[saved] ? saved : Object.keys(layers)[0];
   const logo = new MapyLogo();
   const syncLogo = name => { if (name.startsWith("Mapy.com")) logo.addTo(m); else logo.remove(); };
@@ -442,7 +442,18 @@ $("mkey").value = lsGet("liv-mkey");
 if ($("mkey").value) $("mkeyState").textContent = "Klíč je uložený.";
 $("mkey").addEventListener("change", () => { const v = $("mkey").value.trim(); lsSet("liv-mkey", v); $("mkeyState").textContent = v ? "Klíč uložen." : ""; if (!v && S.src === "mapy") { S.src = "panoramax"; paintOpts(); } });
 $("mkeyClear").onclick = () => { lsSet("liv-mkey", ""); $("mkey").value = ""; $("mkeyState").textContent = "Klíč smazán."; if (S.src === "mapy") { S.src = "panoramax"; paintOpts(); } };
-let mapyLoading = null;
+let mapyLoading = null, mapyOk = false, mapyChecked = "";
+// One tile request (1 credit) tells whether the key works
+async function checkMapyKey(){
+  const k = lsGet("liv-mkey");
+  if (!k) { mapyOk = false; return false; }
+  if (mapyChecked === k) return mapyOk;
+  try { const r = await fetch(`https://api.mapy.com/v1/maptiles/basic/256/0/0/0?apikey=${encodeURIComponent(k)}`); mapyOk = r.ok; }
+  catch(e) { mapyOk = false; }
+  mapyChecked = k;
+  $("mkeyState").textContent = mapyOk ? "Klíč Mapy.com funguje." : "Klíč Mapy.com byl odmítnut (zkontroluj ho na developer.mapy.com).";
+  return mapyOk;
+}
 function loadMapy(){
   if (window.Panorama?.panoramaFromPosition) return Promise.resolve(true);
   return mapyLoading ||= new Promise(res => {
@@ -476,11 +487,11 @@ async function startGame(){
   $("start").classList.add("hidden"); $("game").classList.remove("hidden");
   $("loading").classList.remove("hidden");
   const hadKey = !!lsGet("liv-gkey");
-  await loadGoogle(lsGet("liv-gkey"));
+  await Promise.all([loadGoogle(lsGet("liv-gkey")), checkMapyKey()]);
   if (G !== g) return;
   rebuildMaps();
   g.gsv = S.src === "google" && googleReady && !!window.google?.maps?.StreetViewPanorama;
-  g.mapy = S.src === "mapy" && S.region === "cz" && !!lsGet("liv-mkey") && await loadMapy();
+  g.mapy = S.src === "mapy" && S.region === "cz" && mapyOk && await loadMapy();
   if (G !== g) return;
   $("game").classList.toggle("gsv", g.gsv); $("game").classList.toggle("mpv", g.mapy);
   if (S.src === "google" && !g.gsv) toast("Google Street View nejde načíst, hraju s Panoramaxem");
