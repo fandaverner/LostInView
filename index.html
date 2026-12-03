@@ -339,6 +339,8 @@ $("next").onclick = () => { if (G.round >= S.rounds) { $("result").classList.add
 $("guess").onclick = () => submitGuess(false);
 $("mapToggle").onclick = () => { $("mapbox").classList.toggle("big"); $("mapToggle").textContent = $("mapbox").classList.contains("big") ? "Skrýt mapu" : "Otevřít mapu"; setTimeout(()=>map.invalidateSize(),250); };
 $("mapbox").addEventListener("mouseenter", () => setTimeout(()=>map.invalidateSize(),250));
+$("mapbox").addEventListener("transitionend", () => { if (map) map.invalidateSize(); });
+if (window.ResizeObserver) new ResizeObserver(() => { if (map) map.invalidateSize({pan:false}); }).observe($("mapbox"));
 $("back").onclick = () => walk("back");
 $("fwd").onclick = () => walk("fwd");
 $("home").onclick = () => { if (G?.loc && !G.locked) showPano(G.loc, null); };
