@@ -72,6 +72,27 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
 
 .go{background:var(--signal);color:var(--ink);border:0;padding:14px 28px;border-radius:12px;font:800 18px var(--display);letter-spacing:.01em;cursor:pointer}
 .go:hover{filter:brightness(1.07)}
+/* Artwork intro: the painted scene is the background, real buttons sit on its empty tiles */
+.stage{display:none;position:fixed;inset:0;z-index:2;overflow:hidden;background:#1d2232}
+.art{position:absolute;left:50%;top:50%;width:max(100vw,calc(100vh * 2752 / 1536));aspect-ratio:2752/1536;transform:translate(-50%,-50%);background:url("assets/intro.jpg") center/100% 100% no-repeat;container-type:inline-size}
+.hot{position:absolute;display:flex;align-items:center;justify-content:center;border:0;margin:0;background:transparent;color:#f5f5f7;cursor:pointer;border-radius:.85cqw;font:700 1.9cqw "Inter",system-ui,sans-serif;text-shadow:0 .08cqw .4cqw rgba(0,0,0,.6);transition:box-shadow .15s,background-color .15s;white-space:nowrap}
+.hot:hover{background:rgba(255,255,255,.06)}
+.hot.reg[aria-pressed="true"]{box-shadow:0 0 0 .13cqw #ffc93c,0 0 1.6cqw rgba(255,190,40,.4),inset 0 0 1cqw rgba(255,200,60,.12)}
+.hot.opt{font-weight:500;font-size:1.65cqw;color:#f3dca2}
+.hot.opt b{color:#fff;font-weight:700;margin-left:.35em}
+.hot.play2{color:#262217;font:900 3.1cqw/1 "Rubik",sans-serif;letter-spacing:.03em;text-shadow:none;gap:5cqw;padding-left:6cqw;border-radius:.9cqw}
+.hot.play2 svg{width:1.9cqw;height:1.9cqw}
+.hot.play2:hover{background:rgba(255,255,255,.12)}
+.hot-more{position:absolute;display:flex;align-items:center;justify-content:center;gap:.6cqw;font:500 1cqw "Inter",sans-serif;color:rgba(255,255,255,.8);text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.hot-more button{background:rgba(15,20,22,.55);border:1px solid rgba(255,255,255,.25);color:#f3f4f7;border-radius:999px;padding:.3cqw .9cqw;font:inherit;cursor:pointer}
+.hot-more button[aria-pressed="true"]{border-color:#ffc93c;color:#ffd75e}
+.meta{position:relative;z-index:3;margin:0 auto;padding:0 16px 24px}
+@media (min-aspect-ratio:5/4){
+  #start.art-ok{overflow:hidden}
+  #start.art-ok .stage{display:block}
+  #start.art-ok .scene,#start.art-ok .decor,#start.art-ok .hero{display:none}
+  #start.art-ok .meta{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);padding:0;width:min(560px,calc(100% - 32px))}
+}
 /* Game */
 #game{position:fixed;inset:0}
 #pano{position:absolute;inset:0}
@@ -141,6 +162,14 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
 <body>
 
 <section id="start">
+<div class="stage"><div class="art">
+  <button class="hot reg" data-region="cz" style="left:27.798%;top:52.734%;width:21.439%;height:10.417%;padding-left:5.09cqw">Česká republika</button>
+  <button class="hot reg" data-region="world" style="left:50.690%;top:52.734%;width:21.439%;height:10.417%;padding-right:4.91cqw">Svět</button>
+  <button class="hot opt roundsBtn" style="left:27.907%;top:66.406%;width:21.330%;height:9.245%;padding-left:4.43cqw">počet kol: <b class="roundsVal">5</b></button>
+  <button class="hot opt timeBtn" style="left:50.690%;top:66.406%;width:21.439%;height:9.245%;padding-left:4.36cqw">časový limit: <b class="timeVal">60 s</b></button>
+  <div class="hot-more" style="left:27.907%;top:76.172%;width:44.222%;height:4.297%">Další oblasti: <button data-region="europe">Evropa</button><button data-region="france">Francie</button></div>
+  <button class="hot play2 playBtn" style="left:39.244%;top:80.924%;width:21.512%;height:10.091%">HRÁT<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button>
+</div></div>
 <div class="scene" aria-hidden="true"><svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
 <defs>
 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2233"/><stop offset=".22" stop-color="#2f3347"/><stop offset=".36" stop-color="#5a4652"/><stop offset=".44" stop-color="#b8603f"/><stop offset=".5" stop-color="#d98a52"/><stop offset=".56" stop-color="#6a5a63"/><stop offset="1" stop-color="#2a3440"/></linearGradient>
@@ -200,11 +229,12 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
   <div class="tiles">
     <button class="tile cz" data-region="cz"><svg class="ic" viewBox="0 0 30 20"><rect width="30" height="10" fill="#fff"/><rect y="10" width="30" height="10" fill="#d7141a"/><path d="M0 0 L15 10 L0 20Z" fill="#11457e"/></svg>Česká republika</button>
     <button class="tile world" data-region="world" aria-pressed="true">Svět<svg class="ic" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#1d2a3a" stroke="#d9b563" stroke-width="2.2"/><path d="M9 13c3-1 5 1 7 0s2 3 0 5-1 4-3 5-3 4-4 2 0-4-1-6 0-5 1-6zm13-5c2 1 4 0 6 2s4 2 5 5-2 2-3 4 1 4-1 5-3 4-4 7-3 1-3-2-2-4-2-6 2-3 1-5-2-4 0-6 2-3 1-4z" fill="#d9b563"/></svg></button>
-    <button class="tile opt" id="roundsBtn" title="Klikni pro změnu"><svg class="ic" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="11" r="5"/><path d="M3 27c0-5 4-8 9-8s9 3 9 8"/><path d="M20 6.5a5 5 0 0 1 0 9M23 19c3.5 1 6 3.6 6 8"/></svg>počet kol: <b id="roundsVal">5</b></button>
-    <button class="tile opt" id="timeBtn" title="Klikni pro změnu"><svg class="ic" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="18" r="11"/><path d="M16 11v7l4 3M12 3h8M16 3v4M25 8l2-2"/></svg>časový limit: <b id="timeVal">60 s</b></button>
+    <button class="tile opt roundsBtn" title="Klikni pro změnu"><svg class="ic" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="11" r="5"/><path d="M3 27c0-5 4-8 9-8s9 3 9 8"/><path d="M20 6.5a5 5 0 0 1 0 9M23 19c3.5 1 6 3.6 6 8"/></svg>počet kol: <b class="roundsVal">5</b></button>
+    <button class="tile opt timeBtn" title="Klikni pro změnu"><svg class="ic" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="18" r="11"/><path d="M16 11v7l4 3M12 3h8M16 3v4M25 8l2-2"/></svg>časový limit: <b class="timeVal">60 s</b></button>
   </div>
   <div class="more">Další oblasti: <button data-region="europe">Evropa</button><button data-region="france">Francie</button></div>
-  <button class="play" id="play"><span>HRÁT</span><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button>
+  <button class="play playBtn"><span>HRÁT</span><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button>
+</div></div>
   <div class="meta">
     <div class="best" id="best"></div>
     <details class="gkey">
@@ -215,7 +245,6 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
     </details>
     <p class="fine">Panoramata: <a href="https://panoramax.fr" target="_blank" rel="noopener">Panoramax</a> (CC BY-SA) · mapa © Esri a OpenStreetMap · ↑↓ chůze, ←→ rozhlížení</p>
   </div>
-</div></div>
 </section>
 
 <section id="game" class="hidden">
@@ -278,18 +307,22 @@ const fmtTime = t => t ? (t < 120 ? `${t} s` : `${t/60} min`) : "bez limitu";
 try { const o = JSON.parse(localStorage.getItem("liv-opts") || "{}"); if (AREAS[o.region]) S.region = o.region; if (ROUNDS.includes(o.rounds)) S.rounds = o.rounds; if (TIMES.includes(o.time)) S.time = o.time; } catch(e){}
 function paintOpts(){
   document.querySelectorAll("[data-region]").forEach(b => b.setAttribute("aria-pressed", b.dataset.region === S.region));
-  $("roundsVal").textContent = S.rounds; $("timeVal").textContent = fmtTime(S.time);
+  document.querySelectorAll(".roundsVal").forEach(e => e.textContent = S.rounds); document.querySelectorAll(".timeVal").forEach(e => e.textContent = fmtTime(S.time));
   lsSetOpts(); showBest();
 }
 function lsSetOpts(){ try { localStorage.setItem("liv-opts", JSON.stringify(S)); } catch(e){} }
 document.querySelectorAll("[data-region]").forEach(b => b.addEventListener("click", () => { S.region = b.dataset.region; paintOpts(); }));
-$("roundsBtn").onclick = () => { S.rounds = ROUNDS[(ROUNDS.indexOf(S.rounds)+1) % ROUNDS.length]; paintOpts(); };
-$("timeBtn").onclick = () => { S.time = TIMES[(TIMES.indexOf(S.time)+1) % TIMES.length]; paintOpts(); };
+const cycleRounds = () => { S.rounds = ROUNDS[(ROUNDS.indexOf(S.rounds)+1) % ROUNDS.length]; paintOpts(); };
+const cycleTime = () => { S.time = TIMES[(TIMES.indexOf(S.time)+1) % TIMES.length]; paintOpts(); };
 function bestKey(){ return `liv-best-${S.region}-${S.time}-${S.rounds}`; }
 function showBest(){ if (!$("best")) return; let v=null; try{ v=localStorage.getItem(bestKey()); }catch(e){} $("best").textContent = v ? `Tvůj rekord v tomto nastavení: ${(+v).toLocaleString("cs")} bodů` : ""; }
 paintOpts();
 
-$("play").onclick = startGame;
+document.querySelectorAll(".roundsBtn").forEach(b => b.onclick = cycleRounds);
+document.querySelectorAll(".timeBtn").forEach(b => b.onclick = cycleTime);
+document.querySelectorAll(".playBtn").forEach(b => b.onclick = startGame);
+// Artwork intro (landscape screens); falls back to the drawn scene if the image is missing
+{ const im = new Image(); im.onload = () => $("start").classList.add("art-ok"); im.src = "assets/intro.jpg"; }
 $("next").onclick = () => { if (G.round >= S.rounds) { $("result").classList.add("hidden"); $("start").classList.remove("hidden"); showBest(); } else nextRound(); };
 $("guess").onclick = () => submitGuess(false);
 $("mapToggle").onclick = () => { $("mapbox").classList.toggle("big"); $("mapToggle").textContent = $("mapbox").classList.contains("big") ? "Skrýt mapu" : "Otevřít mapu"; setTimeout(()=>map.invalidateSize(),250); };
