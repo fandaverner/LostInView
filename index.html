@@ -112,6 +112,12 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
 .keys kbd{font:inherit;border:1px solid #6b7f77;border-radius:4px;padding:0 4px;margin:0 1px}
 .pv{position:absolute;inset:0;opacity:0;transition:opacity .25s}
 .pv.on{opacity:1}
+.hud-r{display:flex;gap:8px;align-items:stretch}
+.quit{border:0;color:var(--paper);font:700 13px var(--body);cursor:pointer}
+.quit:hover,.quit.armed{background:var(--danger)}
+.rbtns{display:flex;gap:10px;flex-wrap:wrap}
+.ghost{background:transparent;color:var(--paper);border:1.5px solid #3a4c45;padding:12px 20px;border-radius:12px;font:700 15px var(--body);cursor:pointer}
+.ghost:hover,.ghost.armed{border-color:var(--danger);color:#fff;background:var(--danger)}
 .walk-arrow{width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(15,26,23,.55);border:2px solid rgba(255,255,255,.85);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);transition:background .15s,transform .15s}
 .walk-arrow svg{width:30px;height:30px}
 .walk-arrow:hover{background:var(--signal);color:var(--ink);transform:scale(1.08)}
@@ -258,7 +264,10 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
       <div class="stat"><small>Kolo</small><b id="hRound">1/5</b></div>
       <div class="stat"><small>Body</small><b id="hScore">0</b></div>
     </div>
-    <div class="pill" id="timer"><div class="stat"><small>Zbývá</small><b id="hTime">1:00</b></div></div>
+    <div class="hud-r">
+      <div class="pill" id="timer"><div class="stat"><small>Zbývá</small><b id="hTime">1:00</b></div></div>
+      <button class="pill quit quitBtn" type="button" title="Ukončit hru a vrátit se na úvod">✕ Konec hry</button>
+    </div>
   </div>
   <div class="walk">
     <button id="fwd" title="Krok vpřed (šipka nahoru)">▲ Vpřed</button>
@@ -283,7 +292,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
     </div>
     <div class="credit" id="rCredit"></div>
     <div id="summary"></div>
-    <button class="go" id="next">Další kolo</button>
+    <div class="rbtns"><button class="ghost quitBtn" type="button">Konec hry</button><button class="go" id="next">Další kolo</button></div>
   </div>
 </section>
 
@@ -406,11 +415,12 @@ function initMap(){
 }
 
 async function startGame(){
-  G = { round:0, total:0, history:[] };
+  const g = G = { round:0, total:0, history:[] };
   $("start").classList.add("hidden"); $("game").classList.remove("hidden");
   $("loading").classList.remove("hidden");
   const hadKey = !!lsGet("liv-gkey");
   await loadGoogle(lsGet("liv-gkey"));
+  if (G !== g) return;
   rebuildMaps();
   if (hadKey) toast(googleReady ? "Google mapa je zapnutá" : "Google klíč nefunguje, mapa je od Esri");
   nextRound();
@@ -435,7 +445,25 @@ async function findLocation(){
   throw new Error("Nepodařilo se najít panorama");
 }
 
+// End the game early and go back to the start screen (second click confirms)
+function quitGame(){
+  clearInterval(timerId); panoSeq++;
+  if (G) G.locked = true;
+  G = null;
+  $("game").classList.add("hidden"); $("result").classList.add("hidden"); $("start").classList.remove("hidden");
+  $("loading").classList.add("hidden");
+  showBest();
+}
+document.querySelectorAll(".quitBtn").forEach(b => {
+  const label = b.textContent; let t;
+  b.addEventListener("click", () => {
+    if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Opravdu ukončit?"; clearTimeout(t); t = setTimeout(() => { b.classList.remove("armed"); b.textContent = label; }, 3000); return; }
+    clearTimeout(t); b.classList.remove("armed"); b.textContent = label; quitGame();
+  });
+});
+
 async function nextRound(){
+  const g = G;
   G.round++; G.locked = false; G.cur = null;
   $("result").classList.add("hidden"); $("game").classList.remove("hidden");
   $("hRound").textContent = `${G.round}/${S.rounds}`; $("hScore").textContent = G.total.toLocaleString("cs");
@@ -448,7 +476,8 @@ async function nextRound(){
   $("loading").classList.remove("hidden"); $("loadmsg").textContent = "HLEDÁM MÍSTO…";
   let ok = false;
   for (let tries = 0; tries < 4 && !ok; tries++) {
-    try { G.loc = await findLocation(); ok = await showPano(G.loc, null, true); } catch(e) { console.warn(e); }
+    try { const loc = await findLocation(); if (G !== g) return; G.loc = loc; ok = await showPano(G.loc, null, true); } catch(e) { console.warn(e); }
+    if (G !== g) return;
   }
   if (!ok) { $("loadmsg").textContent = "PANORAMA SE NENAČETLO. ZKONTROLUJ PŘIPOJENÍ A OBNOV STRÁNKU."; return; }
   startTimer();
