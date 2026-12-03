@@ -112,6 +112,9 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
 .keys kbd{font:inherit;border:1px solid #6b7f77;border-radius:4px;padding:0 4px;margin:0 1px}
 .pv{position:absolute;inset:0;opacity:0;transition:opacity .25s}
 .pv.on{opacity:1}
+.walk-arrow{width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(15,26,23,.55);border:2px solid rgba(255,255,255,.85);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);transition:background .15s,transform .15s}
+.walk-arrow svg{width:30px;height:30px}
+.walk-arrow:hover{background:var(--signal);color:var(--ink);transform:scale(1.08)}
 #toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:7;background:var(--glass);padding:8px 14px;border-radius:10px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
 #hdTag{font:700 10px var(--mono);letter-spacing:.1em;color:var(--signal)}
@@ -345,10 +348,11 @@ function lsSet(k, v){ try { v ? localStorage.setItem(k, v) : localStorage.remove
 function addBasemaps(m){
   const all = { ...googleLayers(), ...BASEMAPS }, layers = {};
   for (const k in all) layers[k] = all[k]();
-  const saved = lsGet("liv-base"); const first = layers[saved] ? saved : Object.keys(layers)[0];
+  const store = googleReady ? "liv-base-g" : "liv-base"; // with a Google key, Google is the default
+  const saved = lsGet(store); const first = layers[saved] ? saved : Object.keys(layers)[0];
   layers[first].addTo(m);
   L.control.layers(layers, null, { position:"topright" }).addTo(m);
-  m.on("baselayerchange", e => lsSet("liv-base", e.name));
+  m.on("baselayerchange", e => lsSet(store, e.name));
 }
 
 // Optional Google Maps (user's own key)
@@ -358,7 +362,7 @@ function loadGoogle(key){
   if (googleLoading) return googleLoading;
   googleLoading = new Promise(res => {
     const done = ok => { googleReady = ok; $("gkeyState").textContent = ok ? "Google mapa je aktivní." : "Google klíč nefunguje, používám mapu Esri."; res(ok); };
-    window.gm_authFailure = () => { googleReady = false; $("gkeyState").textContent = "Google klíč byl odmítnut (zkontroluj, že má povolené Maps JavaScript API). Používám mapu Esri."; if (G) rebuildMaps(); };
+    window.gm_authFailure = () => { googleReady = false; if (G) toast("Google klíč byl odmítnut, mapa je od Esri"); $("gkeyState").textContent = "Google klíč byl odmítnut (zkontroluj, že má povolené Maps JavaScript API). Používám mapu Esri."; if (G) rebuildMaps(); };
     window.__livGoogle = () => {
       const s2 = document.createElement("script");
       s2.src = "https://unpkg.com/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js";
@@ -405,8 +409,10 @@ async function startGame(){
   G = { round:0, total:0, history:[] };
   $("start").classList.add("hidden"); $("game").classList.remove("hidden");
   $("loading").classList.remove("hidden");
+  const hadKey = !!lsGet("liv-gkey");
   await loadGoogle(lsGet("liv-gkey"));
   rebuildMaps();
+  if (hadKey) toast(googleReady ? "Google mapa je zapnutá" : "Google klíč nefunguje, mapa je od Esri");
   nextRound();
 }
 
@@ -484,6 +490,7 @@ function swapIn(nv, url, sync){
   nv.div.classList.add("on");
   const oldV = viewer, oldDiv = viewerDiv, oldUrl = viewerUrl;
   viewer = nv.v; viewerDiv = nv.div; viewerUrl = url || null;
+  addArrows();
   if (oldV) setTimeout(() => { try { oldV.destroy(); } catch(e){} oldDiv?.remove(); if (oldUrl) URL.revokeObjectURL(oldUrl); }, 300);
 }
 function currentView(){ return viewer ? { yaw:viewer.getYaw(), pitch:viewer.getPitch(), hfov:viewer.getHfov() } : { yaw:rand(-180,180), pitch:0, hfov:100 }; }
@@ -539,6 +546,7 @@ function prefetchNeighbors(feat){
   resolveNeighbors(feat).then(() => {
     if (G?.cur !== feat) return;
     updateWalkButtons();
+    addArrows();
     for (const l of neighbors(feat)) { const f = resolved.get(l.href); if (f) loadImage(f.assets.sd.href).catch(() => {}); }
   });
 }
@@ -555,6 +563,25 @@ function pickStep(dir){
 function updateWalkButtons(){ if (!G?.cur) return; $("fwd").disabled = !pickStep("fwd"); $("back").disabled = !pickStep("back"); }
 let walking = false, toastT;
 function toast(msg){ $("toast").textContent = msg; $("toast").classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("show"), 1200); }
+// Clickable arrows on the ground pointing to the neighbouring photos
+function addArrows(){
+  if (!viewer || !G?.cur || viewer.__arrowsFor === G.cur.id) return;
+  const feat = G.cur, here = feat.geometry.coordinates; let n = 0;
+  for (const l of neighbors(feat)) {
+    const f = resolved.get(l.href); if (!f) continue;
+    const yaw = norm(bearing(here, f.geometry.coordinates) - az(feat));
+    viewer.addHotSpot({ id:"walk"+(n++), pitch:-24, yaw, cssClass:"walk-arrow",
+      createTooltipFunc: div => { div.title = "Jít sem"; div.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 16l8-8 8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; },
+      clickHandlerFunc: () => walkTo(f) });
+  }
+  if (n) viewer.__arrowsFor = feat.id;
+}
+async function walkTo(f){
+  if (!G?.cur || G.locked || walking) return;
+  walking = true;
+  try { await showPano(f, heading()); } catch(e) { console.warn(e); toast("Krok se nepovedl"); }
+  finally { walking = false; }
+}
 async function walk(dir){
   if (!G?.cur || G.locked || walking) return;
   walking = true;
