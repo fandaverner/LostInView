@@ -256,14 +256,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
   <div class="meta">
     <div class="best" id="best"></div>
     <details class="gkey">
-      <summary>Google mapa a Street View (nepovinné)</summary>
-      <p class="fine">Hra funguje i bez toho, mapa je pak od Esri. S vlastním klíčem pro Google Maps JavaScript API bude mapa i satelit od Googlu a v menu půjde zapnout Google Street View (každé kolo se počítá do tvé kvóty Maps API). Klíč si vytvoříš v <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, uloží se jen v tomto prohlížeči.</p>
+      <summary>Klíče Google a Mapy.com (nepovinné)</summary>
+      <p class="fine">Hra funguje i bez klíčů, mapa je pak od Esri. <b>Google:</b> s vlastním klíčem pro Google Maps JavaScript API bude mapa i satelit od Googlu a v menu půjde zapnout Google Street View (každé kolo se počítá do tvé kvóty Maps API). Klíč si vytvoříš v <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, uloží se jen v tomto prohlížeči.</p>
       <div class="krow"><input id="gkey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false"><button id="gkeyClear" type="button">Smazat</button></div>
       <div class="fine" id="gkeyState"></div>
-    </details>
-    <details class="gkey mkeyBox">
-      <summary>Mapy.com panoramata a mapa (nepovinné)</summary>
-      <p class="fine">S klíčem z <a href="https://developer.mapy.com/en/how-to-start" target="_blank" rel="noopener">developer.mapy.com</a> půjdou zapnout panoramata Mapy.com (jen Česko) a mapa Mapy.com. Zdarma je 250 000 kreditů měsíčně, jedna dlaždice mapy nebo panoramatu stojí 1 kredit. Klíč se uloží jen v tomto prohlížeči.</p>
+      <p class="fine"><b>Mapy.com:</b> s klíčem z <a href="https://developer.mapy.com/en/how-to-start" target="_blank" rel="noopener">developer.mapy.com</a> půjdou zapnout panoramata Mapy.com (jen Česko) a mapa Mapy.com. Zdarma je 250 000 kreditů měsíčně, jedna dlaždice mapy nebo panoramatu stojí 1 kredit. Klíč se uloží jen v tomto prohlížeči.</p>
       <div class="krow"><input id="mkey" type="password" placeholder="API klíč Mapy.com" autocomplete="off" spellcheck="false"><button id="mkeyClear" type="button">Smazat</button></div>
       <div class="fine" id="mkeyState"></div>
     </details>
@@ -348,7 +345,7 @@ document.querySelectorAll("[data-src]").forEach(b => b.addEventListener("click",
     $("gkeyState").textContent = "Pro Google Street View sem nejdřív vlož svůj Google klíč."; $("gkey").focus(); return;
   }
   if (b.dataset.src === "mapy" && !lsGet("liv-mkey")) {
-    const d = document.querySelector(".mkeyBox"); d.open = true; d.scrollIntoView({ behavior:"smooth", block:"center" });
+    const d = document.querySelector(".gkey"); d.open = true; d.scrollIntoView({ behavior:"smooth", block:"center" });
     $("mkeyState").textContent = "Pro panoramata Mapy.com sem nejdřív vlož svůj klíč."; $("mkey").focus(); return;
   }
   S.src = b.dataset.src; if (S.src === "mapy") S.region = "cz"; paintOpts();
