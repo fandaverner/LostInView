@@ -310,7 +310,7 @@ const AREAS = {
 AREAS.world.pts = [...AREAS.europe.pts, [-73.98,40.75],[-122.42,37.77],[-58.38,-34.6],[139.7,35.68],[121.56,25.03],[174.76,-36.85],[151.2,-33.87],[55.45,-21.1],[-61.02,14.64],[-61.55,16.25],[-149.57,-17.55],[5.37,43.3],[1.44,43.6]];
 
 const S = { region:"world", time:60, rounds:5 };
-let G = null, viewer = null, map, guessMarker = null, timerId = null, rmap = null;
+let G = null, viewer = null, map, guessMarker = null, timerId = null, rmap = null, rmarks = null;
 const $ = id => document.getElementById(id);
 
 // Start-screen options
@@ -687,13 +687,13 @@ function submitGuess(timeout){
 
 function showResult(real, guess, dist, pts, timeout){
   $("game").classList.add("hidden"); $("result").classList.remove("hidden");
-  if (!rmap) { rmap = L.map("rmap", { worldCopyJump:true, keyboard:false }); addBasemaps(rmap); }
-  rmap.eachLayer(l => { if (!(l instanceof L.TileLayer)) rmap.removeLayer(l); });
+  if (!rmap) { rmap = L.map("rmap", { worldCopyJump:true, keyboard:false }); addBasemaps(rmap); rmarks = L.layerGroup().addTo(rmap); }
+  rmarks.clearLayers(); // only the pins and line; the base map (tiles or Google) stays
   rmap.invalidateSize();
-  L.marker(real, { icon: pinIcon("real") }).addTo(rmap).bindTooltip("Skutečné místo");
+  L.marker(real, { icon: pinIcon("real") }).addTo(rmarks).bindTooltip("Skutečné místo");
   if (guess) {
-    L.marker(guess, { icon: pinIcon("you") }).addTo(rmap).bindTooltip("Tvůj tip");
-    L.polyline([guess, real], { color:"#1e8f6e", weight:3, dashArray:"6 8" }).addTo(rmap);
+    L.marker(guess, { icon: pinIcon("you") }).addTo(rmarks).bindTooltip("Tvůj tip");
+    L.polyline([guess, real], { color:"#1e8f6e", weight:3, dashArray:"6 8" }).addTo(rmarks);
     rmap.fitBounds(L.latLngBounds([guess, real]), { padding:[60,60], maxZoom:15 });
     $("rDist").innerHTML = `${fmtKm(dist)} vedle · <em>${pts.toLocaleString("cs")}</em> b.`;
   } else {
