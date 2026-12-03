@@ -96,6 +96,9 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
 /* Game */
 #game{position:fixed;inset:0}
 #pano{position:absolute;inset:0}
+#gpano{position:absolute;inset:0;display:none;background:#111}
+#game.gsv #gpano{display:block}
+#game.gsv #pano,#game.gsv #hdTag{display:none}
 .hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:5}
 .hud>*{pointer-events:auto}
 .pill{background:var(--glass);backdrop-filter:blur(6px);border-radius:12px;padding:8px 14px;display:flex;gap:16px;align-items:center}
@@ -177,6 +180,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
   <button class="hot opt roundsBtn" style="left:27.907%;top:66.406%;width:21.330%;height:9.245%;padding-left:4.43cqw">počet kol: <b class="roundsVal">5</b></button>
   <button class="hot opt timeBtn" style="left:50.690%;top:66.406%;width:21.439%;height:9.245%;padding-left:4.36cqw">časový limit: <b class="timeVal">60 s</b></button>
   <div class="hot-more" style="left:27.907%;top:76.172%;width:44.222%;height:4.297%">Další oblasti: <button data-region="europe">Evropa</button><button data-region="france">Francie</button></div>
+  <div class="hot-more" style="left:27.907%;top:91.6%;width:44.222%;height:4.297%">Panoramata: <button data-src="panoramax">Panoramax</button><button data-src="google">Google Street View</button></div>
   <button class="hot play2 playBtn" style="left:39.244%;top:80.924%;width:21.512%;height:10.091%">HRÁT<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button>
 </div></div>
 <div class="scene" aria-hidden="true"><svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
@@ -242,13 +246,14 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
     <button class="tile opt timeBtn" title="Klikni pro změnu"><svg class="ic" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="18" r="11"/><path d="M16 11v7l4 3M12 3h8M16 3v4M25 8l2-2"/></svg>časový limit: <b class="timeVal">60 s</b></button>
   </div>
   <div class="more">Další oblasti: <button data-region="europe">Evropa</button><button data-region="france">Francie</button></div>
+  <div class="more">Panoramata: <button data-src="panoramax">Panoramax</button><button data-src="google">Google Street View</button></div>
   <button class="play playBtn"><span>HRÁT</span><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button>
 </div></div>
   <div class="meta">
     <div class="best" id="best"></div>
     <details class="gkey">
-      <summary>Google mapa (nepovinné)</summary>
-      <p class="fine">Hra funguje i bez toho, mapa je pak od Esri. S vlastním klíčem pro Google Maps JavaScript API bude mapa i satelit od Googlu. Klíč si vytvoříš v <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, uloží se jen v tomto prohlížeči.</p>
+      <summary>Google mapa a Street View (nepovinné)</summary>
+      <p class="fine">Hra funguje i bez toho, mapa je pak od Esri. S vlastním klíčem pro Google Maps JavaScript API bude mapa i satelit od Googlu a v menu půjde zapnout Google Street View (každé kolo se počítá do tvé kvóty Maps API). Klíč si vytvoříš v <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, uloží se jen v tomto prohlížeči.</p>
       <div class="krow"><input id="gkey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false"><button id="gkeyClear" type="button">Smazat</button></div>
       <div class="fine" id="gkeyState"></div>
     </details>
@@ -258,6 +263,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outlin
 
 <section id="game" class="hidden">
   <div id="pano"></div>
+  <div id="gpano"></div>
   <div id="loading"><div><div class="spin"></div><span id="loadmsg">HLEDÁM MÍSTO…</span></div></div>
   <div class="hud">
     <div class="pill">
@@ -309,21 +315,29 @@ const AREAS = {
 };
 AREAS.world.pts = [...AREAS.europe.pts, [-73.98,40.75],[-122.42,37.77],[-58.38,-34.6],[139.7,35.68],[121.56,25.03],[174.76,-36.85],[151.2,-33.87],[55.45,-21.1],[-61.02,14.64],[-61.55,16.25],[-149.57,-17.55],[5.37,43.3],[1.44,43.6]];
 
-const S = { region:"world", time:60, rounds:5 };
+const S = { region:"world", time:60, rounds:5, src:"panoramax" };
 let G = null, viewer = null, map, guessMarker = null, timerId = null, rmap = null, rmarks = null;
 const $ = id => document.getElementById(id);
 
 // Start-screen options
 const ROUNDS = [3,5,10], TIMES = [30,60,120,0];
 const fmtTime = t => t ? (t < 120 ? `${t} s` : `${t/60} min`) : "bez limitu";
-try { const o = JSON.parse(localStorage.getItem("liv-opts") || "{}"); if (AREAS[o.region]) S.region = o.region; if (ROUNDS.includes(o.rounds)) S.rounds = o.rounds; if (TIMES.includes(o.time)) S.time = o.time; } catch(e){}
+try { const o = JSON.parse(localStorage.getItem("liv-opts") || "{}"); if (AREAS[o.region]) S.region = o.region; if (ROUNDS.includes(o.rounds)) S.rounds = o.rounds; if (TIMES.includes(o.time)) S.time = o.time; if (o.src === "google") S.src = "google"; } catch(e){}
 function paintOpts(){
   document.querySelectorAll("[data-region]").forEach(b => b.setAttribute("aria-pressed", b.dataset.region === S.region));
+  document.querySelectorAll("[data-src]").forEach(b => b.setAttribute("aria-pressed", b.dataset.src === S.src));
   document.querySelectorAll(".roundsVal").forEach(e => e.textContent = S.rounds); document.querySelectorAll(".timeVal").forEach(e => e.textContent = fmtTime(S.time));
   lsSetOpts(); showBest();
 }
 function lsSetOpts(){ try { localStorage.setItem("liv-opts", JSON.stringify(S)); } catch(e){} }
 document.querySelectorAll("[data-region]").forEach(b => b.addEventListener("click", () => { S.region = b.dataset.region; paintOpts(); }));
+document.querySelectorAll("[data-src]").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.src === "google" && !lsGet("liv-gkey")) {
+    const d = document.querySelector(".gkey"); d.open = true; d.scrollIntoView({ behavior:"smooth", block:"center" });
+    $("gkeyState").textContent = "Pro Google Street View sem nejdřív vlož svůj Google klíč."; $("gkey").focus(); return;
+  }
+  S.src = b.dataset.src; paintOpts();
+}));
 const cycleRounds = () => { S.rounds = ROUNDS[(ROUNDS.indexOf(S.rounds)+1) % ROUNDS.length]; paintOpts(); };
 const cycleTime = () => { S.time = TIMES[(TIMES.indexOf(S.time)+1) % TIMES.length]; paintOpts(); };
 function bestKey(){ return `liv-best-${S.region}-${S.time}-${S.rounds}`; }
@@ -341,7 +355,7 @@ $("mapToggle").onclick = () => { $("mapbox").classList.toggle("big"); $("mapTogg
 $("mapbox").addEventListener("mouseenter", () => setTimeout(()=>map.invalidateSize(),250));
 $("back").onclick = () => walk("back");
 $("fwd").onclick = () => walk("fwd");
-$("home").onclick = () => { if (G?.loc && !G.locked) showPano(G.loc, null); };
+$("home").onclick = () => { if (!G?.loc || G.locked) return; if (G.gsv) gpano?.setPano(G.loc.pano); else showPano(G.loc, null); };
 
 function esri(name, attr){ return () => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, attribution: attr }); }
 const BASEMAPS = {
@@ -422,7 +436,10 @@ async function startGame(){
   await loadGoogle(lsGet("liv-gkey"));
   if (G !== g) return;
   rebuildMaps();
-  if (hadKey) toast(googleReady ? "Google mapa je zapnutá" : "Google klíč nefunguje, mapa je od Esri");
+  g.gsv = S.src === "google" && googleReady && !!window.google?.maps?.StreetViewPanorama;
+  $("game").classList.toggle("gsv", g.gsv);
+  if (S.src === "google" && !g.gsv) toast("Google Street View nejde načíst, hraju s Panoramaxem");
+  else if (hadKey) toast(g.gsv ? "Google Street View a Google mapa jsou zapnuté" : googleReady ? "Google mapa je zapnutá" : "Google klíč nefunguje, mapa je od Esri");
   nextRound();
 }
 
@@ -476,7 +493,10 @@ async function nextRound(){
   $("loading").classList.remove("hidden"); $("loadmsg").textContent = "HLEDÁM MÍSTO…";
   let ok = false;
   for (let tries = 0; tries < 4 && !ok; tries++) {
-    try { const loc = await findLocation(); if (G !== g) return; G.loc = loc; ok = await showPano(G.loc, null, true); } catch(e) { console.warn(e); }
+    try {
+      if (g.gsv) { const loc = await findGsv(); if (G !== g) return; G.loc = loc; ok = await showGsv(loc); if (ok && G === g) $("loading").classList.add("hidden"); }
+      else { const loc = await findLocation(); if (G !== g) return; G.loc = loc; ok = await showPano(G.loc, null, true); }
+    } catch(e) { console.warn(e); }
     if (G !== g) return;
   }
   if (!ok) { $("loadmsg").textContent = "PANORAMA SE NENAČETLO. ZKONTROLUJ PŘIPOJENÍ A OBNOV STRÁNKU."; return; }
@@ -589,7 +609,9 @@ function pickStep(dir){
   }
   return bd <= 100 ? best : null;
 }
-function updateWalkButtons(){ if (!G?.cur) return; $("fwd").disabled = !pickStep("fwd"); $("back").disabled = !pickStep("back"); }
+function updateWalkButtons(){
+  if (G?.gsv) { $("fwd").disabled = !gsvStep("fwd"); $("back").disabled = !gsvStep("back"); return; }
+  if (!G?.cur) return; $("fwd").disabled = !pickStep("fwd"); $("back").disabled = !pickStep("back"); }
 let walking = false, toastT;
 function toast(msg){ $("toast").textContent = msg; $("toast").classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("show"), 1200); }
 // Clickable arrows on the ground pointing to the neighbouring photos
@@ -612,6 +634,7 @@ async function walkTo(f){
   finally { walking = false; }
 }
 async function walk(dir){
+  if (G?.gsv && !G.locked) return gsvWalk(dir);
   if (!G?.cur || G.locked || walking) return;
   walking = true;
   await resolveNeighbors(G.cur);
@@ -624,11 +647,67 @@ async function walk(dir){
   finally { walking = false; }
 }
 
+// Google Street View mode (user's own key; each panorama counts against their Maps quota)
+let gpano = null, gsvService = null;
+async function findGsv(){
+  const A = AREAS[S.region], cz = S.region === "cz";
+  gsvService ||= new google.maps.StreetViewService();
+  const Src = google.maps.StreetViewSource || {};
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const [lon, lat] = A.pts[Math.floor(Math.random()*A.pts.length)];
+    const sp = cz ? 0.35 : 1.2;
+    const req = { location:{ lat: lat + rand(-sp, sp)*0.7, lng: lon + rand(-sp, sp) }, radius: cz ? 8000 : 40000,
+      preference: google.maps.StreetViewPreference?.NEAREST };
+    if (Src.GOOGLE) req.sources = [Src.GOOGLE]; else if (Src.OUTDOOR) req.source = Src.OUTDOOR;
+    try {
+      const { data } = await gsvService.getPanorama(req);
+      const l = data?.location;
+      if (!l?.pano || !l.latLng || !(data.links || []).length) continue;
+      return { gsv:true, pano:l.pano, geometry:{ coordinates:[l.latLng.lng(), l.latLng.lat()] }, date:data.imageDate || "" };
+    } catch(e) { /* no panorama near this point, try another */ }
+  }
+  throw new Error("Nepodařilo se najít Street View");
+}
+function showGsv(loc){
+  if (!gpano) {
+    gpano = new google.maps.StreetViewPanorama($("gpano"), {
+      addressControl:false, showRoadLabels:false, fullscreenControl:false, motionTracking:false, motionTrackingControl:false,
+      enableCloseButton:false, panControl:false, keyboardShortcuts:false, linksControl:true, clickToGo:true, zoomControl:true
+    });
+    gpano.addListener("links_changed", updateWalkButtons);
+    gpano.addListener("pov_changed", () => { clearTimeout(gpano.__wb); gpano.__wb = setTimeout(updateWalkButtons, 80); });
+  }
+  return new Promise(res => {
+    const t = setTimeout(() => res(true), 8000);
+    google.maps.event.addListenerOnce(gpano, "status_changed", () => { clearTimeout(t); res(gpano.getStatus() === "OK"); });
+    gpano.setPano(loc.pano);
+    gpano.setPov({ heading: rand(0, 360), pitch: 0 }); gpano.setZoom(0);
+    gpano.setVisible(true);
+  });
+}
+function gsvStep(dir){
+  if (!gpano) return null;
+  const h = gpano.getPov().heading + (dir === "fwd" ? 0 : 180);
+  let best = null, bd = 999;
+  for (const l of gpano.getLinks() || []) { const d = Math.abs(norm(l.heading - h)); if (d < bd) { bd = d; best = l; } }
+  return bd <= 100 ? best : null;
+}
+function gsvWalk(dir){
+  const l = gsvStep(dir);
+  if (!l) { toast(dir === "fwd" ? "Tímhle směrem dál nejde" : "Za tebou už nic není"); return; }
+  gpano.setPano(l.pano);
+}
+
 // Keyboard: arrows/WASD walk and look around, +/- zoom
 const held = new Set(); let lastT = 0;
 function lookLoop(t){
   const dt = lastT ? Math.min(0.05, (t - lastT)/1000) : 0; lastT = t;
-  if (viewer && held.size) {
+  if (G?.gsv && gpano && held.size) {
+    let dy = 0; if (held.has("left")) dy -= 1; if (held.has("right")) dy += 1;
+    let dz = 0; if (held.has("in")) dz -= 1; if (held.has("out")) dz += 1;
+    if (dy) { const pv = gpano.getPov(); gpano.setPov({ heading: pv.heading + dy * 100 * dt, pitch: pv.pitch }); updateWalkButtons(); }
+    if (dz) gpano.setZoom(Math.max(0, Math.min(4, (gpano.getZoom() || 0) - dz * 1.5 * dt)));
+  } else if (viewer && held.size) {
     let dy = 0; if (held.has("left")) dy -= 1; if (held.has("right")) dy += 1;
     let dz = 0; if (held.has("in")) dz -= 1; if (held.has("out")) dz += 1;
     if (dy) viewer.setYaw(norm(viewer.getYaw() + dy * 100 * dt), false);
@@ -701,10 +780,16 @@ function showResult(real, guess, dist, pts, timeout){
     $("rDist").innerHTML = timeout ? `Čas vypršel · <em>0</em> b.` : `Bez tipu · <em>0</em> b.`;
   }
   $("rMeter").style.width = (pts/50) + "%";
-  const p = G.loc.properties || {}, prov = (G.loc.providers||[])[0]?.name;
-  const when = p.datetime ? new Date(p.datetime).toLocaleDateString("cs") : "";
-  const view = `https://api.panoramax.xyz/?focus=pic&pic=${G.loc.id}`;
-  $("rCredit").innerHTML = `Foto: ${prov ? escapeHtml(prov) + ", " : ""}${when} · ${escapeHtml(p.license || "CC BY-SA")} · <a href="${view}" target="_blank" rel="noopener">Otevřít na Panoramaxu</a>`;
+  if (G.loc.gsv) {
+    const [lng, lat] = G.loc.geometry.coordinates;
+    const view = `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(G.loc.pano)}&viewpoint=${lat},${lng}`;
+    $("rCredit").innerHTML = `Foto: Google Street View${G.loc.date ? ", " + escapeHtml(G.loc.date) : ""} · <a href="${view}" target="_blank" rel="noopener">Otevřít v Google Mapách</a>`;
+  } else {
+    const p = G.loc.properties || {}, prov = (G.loc.providers||[])[0]?.name;
+    const when = p.datetime ? new Date(p.datetime).toLocaleDateString("cs") : "";
+    const view = `https://api.panoramax.xyz/?focus=pic&pic=${G.loc.id}`;
+    $("rCredit").innerHTML = `Foto: ${prov ? escapeHtml(prov) + ", " : ""}${when} · ${escapeHtml(p.license || "CC BY-SA")} · <a href="${view}" target="_blank" rel="noopener">Otevřít na Panoramaxu</a>`;
+  }
   const last = G.round >= S.rounds;
   if (last) {
     let rec = 0; try { rec = +(localStorage.getItem(bestKey())||0); if (G.total > rec) localStorage.setItem(bestKey(), G.total); } catch(e){}
