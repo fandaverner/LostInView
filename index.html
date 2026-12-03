@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LostInView</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pannellum/2.5.6/pannellum.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: full-bleed panorama, instrument-style HUD on top, expandable map card bottom-right */
+:root{
+  --ink:#0f1a17; --paper:#f3f6f2; --signal:#ffb627; --route:#1e8f6e; --danger:#e4572e; --glass:rgba(15,26,23,.78);
+  --display:"Bricolage Grotesque",system-ui,sans-serif; --body:"Figtree",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--paper);font:15px/1.45 var(--body);overflow:hidden}
+button{font:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+.hidden{display:none!important}
+
+/* Start screen */
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:24px 16px;overflow:auto;
+  background:radial-gradient(1200px 600px at 80% -10%,#1e8f6e55,transparent 60%),radial-gradient(900px 500px at -10% 110%,#ffb62733,transparent 60%),var(--ink)}
+.card{width:min(560px,100%);display:grid;gap:22px}
+.logo{font:800 clamp(44px,9vw,76px)/.9 var(--display);letter-spacing:-.03em;margin:0}
+.logo span{color:var(--signal)}
+.tag{margin:0;max-width:44ch;color:#c9d6cf}
+.opts{display:grid;gap:14px}
+.opt label{display:block;font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#9fb3a9;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid #3a4c45;background:transparent;color:var(--paper);padding:8px 14px;border-radius:999px}
+.chip[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper);font-weight:700}
+.go{justify-self:start;background:var(--signal);color:var(--ink);border:0;padding:14px 28px;border-radius:12px;font:800 18px var(--display);letter-spacing:.01em}
+.go:hover{filter:brightness(1.07)}
+.fine{font-size:12px;color:#8aa096;margin:0}
+.fine a{color:#c9d6cf}
+.best{font:500 13px var(--mono);color:var(--signal)}
+.gkey summary{cursor:pointer;font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#9fb3a9}
+.gkey[open]{display:grid;gap:8px}
+.krow{display:flex;gap:8px}
+.krow input{flex:1;min-width:0;background:#16241f;border:1.5px solid #3a4c45;color:var(--paper);border-radius:10px;padding:9px 12px;font:500 13px var(--mono)}
+
+/* Game */
+#game{position:fixed;inset:0}
+#pano{position:absolute;inset:0}
+.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:5}
+.hud>*{pointer-events:auto}
+.pill{background:var(--glass);backdrop-filter:blur(6px);border-radius:12px;padding:8px 14px;display:flex;gap:16px;align-items:center}
+.stat{display:grid}
+.stat b{font:700 18px var(--mono);font-variant-numeric:tabular-nums}
+.stat small{font:500 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#9fb3a9}
+#timer b{font-size:24px}
+#timer.low b{color:var(--danger);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.45}}
+.walk{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;gap:6px}
+.walk button{background:var(--glass);color:var(--paper);border:0;border-radius:10px;padding:9px 12px;font-weight:500}
+.walk button:disabled{opacity:.35;cursor:default}
+.keys{position:absolute;left:12px;bottom:58px;z-index:5;font:500 11px var(--mono);letter-spacing:.06em;color:#dfe8e3;background:var(--glass);padding:6px 10px;border-radius:8px}
+.keys kbd{font:inherit;border:1px solid #6b7f77;border-radius:4px;padding:0 4px;margin:0 1px}
+.pv{position:absolute;inset:0;opacity:0;transition:opacity .25s}
+.pv.on{opacity:1}
+#toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:7;background:var(--glass);padding:8px 14px;border-radius:10px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+#hdTag{font:700 10px var(--mono);letter-spacing:.1em;color:var(--signal)}
+
+#mapbox{position:absolute;right:12px;bottom:12px;z-index:6;width:300px;height:210px;border-radius:14px;overflow:hidden;
+  box-shadow:0 10px 30px #0008;transition:width .2s,height .2s;display:flex;flex-direction:column;background:var(--paper)}
+#mapbox:hover,#mapbox.big{width:min(640px,calc(100vw - 24px));height:min(460px,calc(100vh - 110px))}
+#map{flex:1;min-height:0}
+#guess{border:0;background:var(--ink);color:var(--paper);padding:11px;font:800 15px var(--display);letter-spacing:.02em}
+#guess:enabled{background:var(--signal);color:var(--ink)}
+#guess:disabled{opacity:.7;cursor:default}
+#mapToggle{display:none}
+
+#loading{position:absolute;inset:0;display:grid;place-items:center;z-index:4;background:var(--ink);font:500 13px var(--mono);letter-spacing:.1em;color:#9fb3a9}
+.spin{width:38px;height:38px;border:3px solid #2c3d37;border-top-color:var(--signal);border-radius:50%;animation:r 1s linear infinite;margin:0 auto 14px}
+@keyframes r{to{transform:rotate(360deg)}}
+
+/* Result */
+#result{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--ink)}
+#rmap{flex:1;min-height:0}
+.rbar{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between;padding:16px max(16px,3vw)}
+.big-num{font:800 clamp(30px,5vw,44px)/1 var(--display);letter-spacing:-.02em}
+.big-num em{font-style:normal;color:var(--signal)}
+.meter{height:8px;width:min(340px,70vw);background:#26362f;border-radius:99px;overflow:hidden;margin-top:8px}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--route),var(--signal))}
+.credit{font-size:12px;color:#8aa096;max-width:46ch}
+.credit a{color:#c9d6cf}
+#summary table{border-collapse:collapse;font:500 13px var(--mono);font-variant-numeric:tabular-nums;margin-top:8px}
+#summary td{padding:3px 14px 3px 0;color:#c9d6cf}
+.pin{width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px #0007}
+.pin.you{background:var(--signal)} .pin.real{background:var(--route)}
+.leaflet-container{font:inherit}
+.pnlm-about-msg{display:none!important}
+
+@media (max-width:640px){
+  #mapbox{left:12px;right:12px;width:auto;height:46px}
+  #mapbox:hover{width:auto;height:46px}
+  #mapbox.big,#mapbox.big:hover{height:min(62vh,460px)}
+  #mapToggle{display:block;border:0;background:var(--paper);color:var(--ink);padding:12px;font-weight:700}
+  #mapbox:not(.big) #map,#mapbox:not(.big) #guess{display:none}
+  .walk{bottom:70px}
+  .keys{display:none}
+  .pill{gap:10px;padding:6px 10px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="start">
+  <div class="card">
+    <div>
+      <h1 class="logo">Lost<span>In</span>View</h1>
+    </div>
+    <p class="tag">Ocitneš se na ulici někde na světě. Rozhlédni se, najdi stopy a na mapě označ, kde si myslíš, že jsi. Čím blíž, tím víc bodů. Každé kolo má časový limit.</p>
+    <div class="opts">
+      <div class="opt"><label>Oblast</label><div class="chips" data-key="region">
+        <button class="chip" data-v="world" aria-pressed="true">Celý svět</button>
+        <button class="chip" data-v="europe">Evropa</button>
+        <button class="chip" data-v="czsk">Česko a Slovensko</button>
+        <button class="chip" data-v="france">Francie</button>
+      </div></div>
+      <div class="opt"><label>Čas na kolo</label><div class="chips" data-key="time">
+        <button class="chip" data-v="30">30 s</button>
+        <button class="chip" data-v="60" aria-pressed="true">60 s</button>
+        <button class="chip" data-v="120">2 min</button>
+        <button class="chip" data-v="0">Bez limitu</button>
+      </div></div>
+      <div class="opt"><label>Počet kol</label><div class="chips" data-key="rounds">
+        <button class="chip" data-v="3">3</button>
+        <button class="chip" data-v="5" aria-pressed="true">5</button>
+        <button class="chip" data-v="10">10</button>
+      </div></div>
+    </div>
+    <details class="gkey">
+      <summary>Google mapa (nepovinné)</summary>
+      <p class="fine">Hra funguje i bez toho, mapa je pak od Esri. S vlastním klíčem pro Google Maps JavaScript API bude mapa i satelit od Googlu. Klíč si vytvoříš v <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, uloží se jen v tomto prohlížeči.</p>
+      <div class="krow"><input id="gkey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false"><button class="chip" id="gkeyClear" type="button">Smazat</button></div>
+      <div class="fine" id="gkeyState"></div>
+    </details>
+    <button class="go" id="play">Začít hru</button>
+    <div class="best" id="best"></div>
+    <p class="fine">Panoramata pochází z otevřeného projektu <a href="https://panoramax.fr" target="_blank" rel="noopener">Panoramax</a> (licence CC BY-SA), mapa © Esri a OpenStreetMap (volitelně Google). Žádný API klíč není potřeba.</p>
+  </div>
+</section>
+
+<section id="game" class="hidden">
+  <div id="pano"></div>
+  <div id="loading"><div><div class="spin"></div><span id="loadmsg">HLEDÁM MÍSTO…</span></div></div>
+  <div class="hud">
+    <div class="pill">
+      <div class="stat"><small>Kolo</small><b id="hRound">1/5</b></div>
+      <div class="stat"><small>Body</small><b id="hScore">0</b></div>
+    </div>
+    <div class="pill" id="timer"><div class="stat"><small>Zbývá</small><b id="hTime">1:00</b></div></div>
+  </div>
+  <div class="walk">
+    <button id="fwd" title="Krok vpřed (šipka nahoru)">▲ Vpřed</button>
+    <button id="back" title="Krok zpět (šipka dolů)">▼ Zpět</button>
+    <button id="home" title="Zpět na start">⟲ Start</button>
+  </div>
+  <div class="keys"><kbd>↑</kbd><kbd>↓</kbd> chůze · <kbd>←</kbd><kbd>→</kbd> rozhlížení · <kbd>+</kbd><kbd>−</kbd> zoom · <kbd>Enter</kbd> tip · <span id="hdTag"></span></div>
+  <div id="toast"></div>
+  <div id="mapbox">
+    <button id="mapToggle">Otevřít mapu</button>
+    <div id="map"></div>
+    <button id="guess" disabled>Klikni do mapy</button>
+  </div>
+</section>
+
+<section id="result" class="hidden">
+  <div id="rmap"></div>
+  <div class="rbar">
+    <div>
+      <div class="big-num" id="rDist"></div>
+      <div class="meter"><i id="rMeter"></i></div>
+    </div>
+    <div class="credit" id="rCredit"></div>
+    <div id="summary"></div>
+    <button class="go" id="next">Další kolo</button>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pannellum/2.5.6/pannellum.js"></script>
+<script>
+const API = "https://api.panoramax.xyz/api";
+// Seed areas with verified 360° coverage on Panoramax: [lon, lat]
+const AREAS = {
+  czsk: { scale: 120, view:[[48.5,12.0],[51.1,22.6]], pts: [[14.42,50.08],[16.6,49.2],[18.28,49.83],[13.37,49.74],[17.25,49.59],[14.47,48.97],[15.83,50.21],[17.1,48.15],[15.78,50.04],[17.67,49.22],[14.03,50.66],[15.59,49.4],[12.87,50.23],[21.26,48.72],[19.15,48.74],[18.74,49.22]] },
+  france: { scale: 250, view:[[41.3,-5.2],[51.2,9.6]], pts: [[2.35,48.86],[4.84,45.76],[5.37,43.3],[-0.58,44.84],[-1.55,47.22],[7.75,48.58],[1.44,43.6],[3.06,50.63],[-1.68,48.11],[7.26,43.7],[5.72,45.19],[3.08,45.78],[-4.49,48.39],[5.04,47.32],[6.13,45.9],[-4.1,47.99],[2.9,42.7],[1.26,45.83],[0.15,42.9],[6.6,45.3],[7.3,48.1],[-3,48.2],[2.9,45.4],[8.74,41.93]] },
+  europe: { scale: 900, view:[[35,-11],[64,32]], pts: [[14.42,50.08],[16.6,49.2],[17.1,48.15],[16.37,48.21],[13.4,52.52],[11.57,48.14],[10,53.55],[2.35,48.86],[4.84,45.76],[-0.58,44.84],[7.75,48.58],[4.35,50.85],[4.9,52.37],[-0.12,51.5],[-3.7,40.42],[-9.14,38.72],[9.19,45.46],[8.54,47.37],[19.94,50.06],[19.04,47.5],[30.52,50.45],[18.07,59.33],[10.75,59.91],[24.94,60.17],[12.57,55.68],[-6.26,53.35],[28.98,41.01],[14.44,45.33],[15.98,45.81],[-4.49,48.39],[8.74,41.93]] },
+  world: { scale: 2000, view:[[-50,-170],[70,180]], pts: [] }
+};
+AREAS.world.pts = [...AREAS.europe.pts, [-73.98,40.75],[-122.42,37.77],[-58.38,-34.6],[139.7,35.68],[121.56,25.03],[174.76,-36.85],[151.2,-33.87],[55.45,-21.1],[-61.02,14.64],[-61.55,16.25],[-149.57,-17.55],[5.37,43.3],[1.44,43.6]];
+
+const S = { region:"world", time:60, rounds:5 };
+let G = null, viewer = null, map, guessMarker = null, timerId = null, rmap = null;
+const $ = id => document.getElementById(id);
+
+// Option chips
+document.querySelectorAll(".chips").forEach(group => {
+  group.addEventListener("click", e => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    group.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === b));
+    const k = group.dataset.key; S[k] = k === "region" ? b.dataset.v : +b.dataset.v;
+    showBest();
+  });
+});
+function bestKey(){ return `liv-best-${S.region}-${S.time}-${S.rounds}`; }
+function showBest(){ let v=null; try{ v=localStorage.getItem(bestKey()); }catch(e){} $("best").textContent = v ? `Tvůj rekord v tomto nastavení: ${(+v).toLocaleString("cs")} bodů` : ""; }
+showBest();
+
+$("play").onclick = startGame;
+$("next").onclick = () => { if (G.round >= S.rounds) { $("result").classList.add("hidden"); $("start").classList.remove("hidden"); showBest(); } else nextRound(); };
+$("guess").onclick = () => submitGuess(false);
+$("mapToggle").onclick = () => { $("mapbox").classList.toggle("big"); $("mapToggle").textContent = $("mapbox").classList.contains("big") ? "Skrýt mapu" : "Otevřít mapu"; setTimeout(()=>map.invalidateSize(),250); };
+$("mapbox").addEventListener("mouseenter", () => setTimeout(()=>map.invalidateSize(),250));
+$("back").onclick = () => walk("back");
+$("fwd").onclick = () => walk("fwd");
+$("home").onclick = () => { if (G?.loc && !G.locked) showPano(G.loc, null); };
+
+function esri(name, attr){ return () => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, attribution: attr }); }
+const BASEMAPS = {
+  "Mapa Esri": esri("World_Street_Map", "Tiles © Esri, © OpenStreetMap"),
+  "Satelit Esri": esri("World_Imagery", "Tiles © Esri, Maxar, Earthstar Geographics")
+};
+function googleLayers(){
+  if (!googleReady) return {};
+  return { "Google mapa": () => L.gridLayer.googleMutant({ type:"roadmap" }), "Google satelit": () => L.gridLayer.googleMutant({ type:"hybrid" }) };
+}
+function lsGet(k){ try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } }
+function lsSet(k, v){ try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch(e){} }
+function addBasemaps(m){
+  const all = { ...googleLayers(), ...BASEMAPS }, layers = {};
+  for (const k in all) layers[k] = all[k]();
+  const saved = lsGet("liv-base"); const first = layers[saved] ? saved : Object.keys(layers)[0];
+  layers[first].addTo(m);
+  L.control.layers(layers, null, { position:"topright" }).addTo(m);
+  m.on("baselayerchange", e => lsSet("liv-base", e.name));
+}
+
+// Optional Google Maps (user's own key)
+let googleReady = false, googleLoading = null;
+function loadGoogle(key){
+  if (!key) return Promise.resolve(false);
+  if (googleLoading) return googleLoading;
+  googleLoading = new Promise(res => {
+    const done = ok => { googleReady = ok; $("gkeyState").textContent = ok ? "Google mapa je aktivní." : "Google klíč nefunguje, používám mapu Esri."; res(ok); };
+    window.gm_authFailure = () => { googleReady = false; $("gkeyState").textContent = "Google klíč byl odmítnut (zkontroluj, že má povolené Maps JavaScript API). Používám mapu Esri."; if (G) rebuildMaps(); };
+    window.__livGoogle = () => {
+      const s2 = document.createElement("script");
+      s2.src = "https://unpkg.com/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js";
+      s2.onload = () => done(true); s2.onerror = () => done(false);
+      document.head.appendChild(s2);
+    };
+    const s1 = document.createElement("script");
+    s1.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&language=cs&loading=async&callback=__livGoogle`;
+    s1.onerror = () => done(false);
+    document.head.appendChild(s1);
+    setTimeout(() => { if (!googleReady) done(false); }, 10000);
+  });
+  return googleLoading;
+}
+$("gkey").value = lsGet("liv-gkey");
+if ($("gkey").value) $("gkeyState").textContent = "Klíč je uložený.";
+$("gkey").addEventListener("change", () => {
+  const v = $("gkey").value.trim(); const old = lsGet("liv-gkey"); lsSet("liv-gkey", v);
+  if (old && v !== old) { $("gkeyState").textContent = "Klíč změněn, stránka se znovu načte…"; setTimeout(() => location.reload(), 600); }
+  else $("gkeyState").textContent = v ? "Klíč uložen." : "";
+});
+$("gkeyClear").onclick = () => { const had = lsGet("liv-gkey"); lsSet("liv-gkey", ""); $("gkey").value = ""; $("gkeyState").textContent = "Klíč smazán."; if (had && googleReady) setTimeout(() => location.reload(), 600); };
+function rebuildMaps(){
+  if (map) { map.remove(); map = null; guessMarker = null; }
+  if (rmap) { rmap.remove(); rmap = null; }
+  initMap();
+}
+
+function pinIcon(cls){ return L.divIcon({ className:"", html:`<div class="pin ${cls}"></div>`, iconSize:[18,18], iconAnchor:[9,22] }); }
+
+function initMap(){
+  if (map) return;
+  map = L.map("map", { worldCopyJump:true, zoomControl:true, keyboard:false }).fitBounds(AREAS[S.region].view);
+  addBasemaps(map);
+  map.on("click", e => {
+    if (!G || G.locked) return;
+    const ll = e.latlng.wrap();
+    if (!guessMarker) guessMarker = L.marker(ll, { icon: pinIcon("you") }).addTo(map); else guessMarker.setLatLng(ll);
+    $("guess").disabled = false; $("guess").textContent = "Tipnout tady";
+  });
+}
+
+async function startGame(){
+  G = { round:0, total:0, history:[] };
+  $("start").classList.add("hidden"); $("game").classList.remove("hidden");
+  $("loading").classList.remove("hidden");
+  await loadGoogle(lsGet("liv-gkey"));
+  rebuildMaps();
+  nextRound();
+}
+
+const rand = (a,b) => a + Math.random()*(b-a);
+async function findLocation(){
+  const A = AREAS[S.region];
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const [lon, lat] = A.pts[Math.floor(Math.random()*A.pts.length)];
+    const d = attempt < 5 ? 0.15 : 0.4;
+    const cx = lon + rand(-0.25,0.25), cy = lat + rand(-0.2,0.2);
+    const url = `${API}/search?bbox=${cx-d},${cy-d},${cx+d},${cy+d}&limit=60&filter=${encodeURIComponent("field_of_view=360")}`;
+    try {
+      const j = await (await fetch(url)).json();
+      const f = (j.features||[]).filter(x => x.assets?.sd?.href);
+      const links = x => (x.links||[]).filter(l => l.rel === "next" || l.rel === "prev").length;
+      const pool = f.filter(x => links(x) === 2).length ? f.filter(x => links(x) === 2) : f.filter(x => links(x) > 0);
+      if (pool.length) return pool[Math.floor(Math.random()*pool.length)];
+    } catch(e) { console.warn(e); }
+  }
+  throw new Error("Nepodařilo se najít panorama");
+}
+
+async function nextRound(){
+  G.round++; G.locked = false; G.cur = null;
+  $("result").classList.add("hidden"); $("game").classList.remove("hidden");
+  $("hRound").textContent = `${G.round}/${S.rounds}`; $("hScore").textContent = G.total.toLocaleString("cs");
+  $("guess").disabled = true; $("guess").textContent = "Klikni do mapy";
+  if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
+  map.fitBounds(AREAS[S.region].view);
+  setTimeout(()=>{ map.invalidateSize(); map.fitBounds(AREAS[S.region].view); }, 60);
+  $("timer").classList.toggle("hidden", !S.time);
+  clearInterval(timerId);
+  $("loading").classList.remove("hidden"); $("loadmsg").textContent = "HLEDÁM MÍSTO…";
+  let ok = false;
+  for (let tries = 0; tries < 4 && !ok; tries++) {
+    try { G.loc = await findLocation(); ok = await showPano(G.loc, null, true); } catch(e) { console.warn(e); }
+  }
+  if (!ok) { $("loadmsg").textContent = "PANORAMA SE NENAČETLO. ZKONTROLUJ PŘIPOJENÍ A OBNOV STRÁNKU."; return; }
+  startTimer();
+}
+
+function loadImage(src){
+  return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => res(im); im.onerror = rej; im.src = src; });
+}
+const featCache = new Map();
+function getFeature(href){
+  if (!featCache.has(href)) featCache.set(href, fetch(href).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { featCache.delete(href); throw e; }));
+  return featCache.get(href);
+}
+const norm = a => ((a % 360) + 540) % 360 - 180;
+const az = f => +(f.properties?.["view:azimuth"] || 0);
+function bearing([lon1, lat1], [lon2, lat2]){
+  const r = Math.PI/180, y = Math.sin((lon2-lon1)*r)*Math.cos(lat2*r);
+  const x = Math.cos(lat1*r)*Math.sin(lat2*r) - Math.sin(lat1*r)*Math.cos(lat2*r)*Math.cos((lon2-lon1)*r);
+  return Math.atan2(y, x)/r;
+}
+function heading(){ return viewer && G?.cur ? az(G.cur) + viewer.getYaw() : 0; }
+
+let panoSeq = 0, viewerDiv = null, viewerUrl = null;
+function makeViewer(feat, src, ratio, view){
+  const div = document.createElement("div"); div.className = "pv"; $("pano").appendChild(div);
+  const vaov = Math.min(180, 360 / ratio);
+  const v = pannellum.viewer(div, {
+    type:"equirectangular", panorama:src, crossOrigin:"anonymous", autoLoad:true, showFullscreenCtrl:false,
+    compass:true, northOffset:az(feat), haov:360, vaov, minPitch:-vaov/2, maxPitch:vaov/2,
+    yaw:view.yaw, pitch:Math.max(-vaov/2, Math.min(vaov/2, view.pitch)), hfov:view.hfov, disableKeyboardCtrl:true
+  });
+  return new Promise(res => {
+    v.on("load", () => res({ v, div }));
+    v.on("error", () => { try { v.destroy(); } catch(e){} div.remove(); res(null); });
+  });
+}
+function swapIn(nv, url, sync){
+  if (viewer && sync) { nv.v.setYaw(viewer.getYaw(), false); nv.v.setPitch(viewer.getPitch(), false); nv.v.setHfov(viewer.getHfov(), false); }
+  nv.div.classList.add("on");
+  const oldV = viewer, oldDiv = viewerDiv, oldUrl = viewerUrl;
+  viewer = nv.v; viewerDiv = nv.div; viewerUrl = url || null;
+  if (oldV) setTimeout(() => { try { oldV.destroy(); } catch(e){} oldDiv?.remove(); if (oldUrl) URL.revokeObjectURL(oldUrl); }, 300);
+}
+function currentView(){ return viewer ? { yaw:viewer.getYaw(), pitch:viewer.getPitch(), hfov:viewer.getHfov() } : { yaw:rand(-180,180), pitch:0, hfov:100 }; }
+
+// keepHeading: compass heading to keep looking at after a step (null = keep current yaw)
+async function showPano(feat, keepHeading, fresh){
+  const seq = ++panoSeq;
+  if (!viewer) { $("loading").classList.remove("hidden"); $("loadmsg").textContent = "NAČÍTÁM PANORAMA…"; }
+  const src = feat.assets.sd.href;
+  let im; try { im = await loadImage(src); } catch(e) { return false; }
+  if (seq !== panoSeq) return true;
+  const ratio = im.naturalWidth / im.naturalHeight;
+  const view = fresh ? { yaw:rand(-180,180), pitch:0, hfov:100 } : currentView();
+  if (keepHeading != null) view.yaw = norm(keepHeading - az(feat));
+  const nv = await makeViewer(feat, src, ratio, view);
+  if (seq !== panoSeq) { if (nv) { nv.v.destroy(); nv.div.remove(); } return true; }
+  if (!nv) return false;
+  G.cur = feat;
+  swapIn(nv, null, false);
+  $("loading").classList.add("hidden");
+  updateWalkButtons();
+  prefetchNeighbors(feat);
+  upgradeHD(feat, seq, ratio);
+  return true;
+}
+async function upgradeHD(feat, seq, ratio){
+  const hd = feat.assets.hd?.href; $("hdTag").textContent = "";
+  if (!hd || hd === feat.assets.sd.href) return;
+  $("hdTag").textContent = "HD SE NAČÍTÁ…";
+  try {
+    const blob = await (await fetch(hd)).blob();
+    if (seq !== panoSeq) return;
+    const url = URL.createObjectURL(blob);
+    const nv = await makeViewer(feat, url, ratio, currentView());
+    if (seq !== panoSeq || !nv) { if (nv) { nv.v.destroy(); nv.div.remove(); } URL.revokeObjectURL(url); if (seq === panoSeq) $("hdTag").textContent = ""; return; }
+    swapIn(nv, url, true);
+    $("hdTag").textContent = "HD";
+  } catch(e) { if (seq === panoSeq) $("hdTag").textContent = ""; }
+}
+function neighbors(feat){ return (feat.links || []).filter(l => l.rel === "next" || l.rel === "prev"); }
+const resolved = new Map(); // item href -> usable 360° feature, or null
+function resolveNeighbors(feat){
+  return Promise.all(neighbors(feat).map(async l => {
+    if (resolved.has(l.href)) return;
+    try {
+      const f = await getFeature(l.href);
+      const fov = f.properties?.["pers:interior_orientation"]?.field_of_view;
+      resolved.set(l.href, f.assets?.sd?.href && f.geometry && !(fov < 360) ? f : null);
+    } catch(e) {}
+  }));
+}
+function prefetchNeighbors(feat){
+  resolveNeighbors(feat).then(() => {
+    if (G?.cur !== feat) return;
+    updateWalkButtons();
+    for (const l of neighbors(feat)) { const f = resolved.get(l.href); if (f) loadImage(f.assets.sd.href).catch(() => {}); }
+  });
+}
+function pickStep(dir){
+  const target = heading() + (dir === "fwd" ? 0 : 180), here = G.cur.geometry.coordinates;
+  let best = null, bd = 999;
+  for (const l of neighbors(G.cur)) {
+    const f = resolved.get(l.href); if (!f) continue;
+    const d = Math.abs(norm(bearing(here, f.geometry.coordinates) - target));
+    if (d < bd) { bd = d; best = f; }
+  }
+  return bd <= 100 ? best : null;
+}
+function updateWalkButtons(){ if (!G?.cur) return; $("fwd").disabled = !pickStep("fwd"); $("back").disabled = !pickStep("back"); }
+let walking = false, toastT;
+function toast(msg){ $("toast").textContent = msg; $("toast").classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("show"), 1200); }
+async function walk(dir){
+  if (!G?.cur || G.locked || walking) return;
+  walking = true;
+  await resolveNeighbors(G.cur);
+  walking = false;
+  const step = pickStep(dir);
+  if (!step) { toast(dir === "fwd" ? "Tímhle směrem dál nejde" : "Za tebou už nic není"); return; }
+  walking = true;
+  try { await showPano(step, heading()); }
+  catch(e) { console.warn(e); toast("Krok se nepovedl"); }
+  finally { walking = false; }
+}
+
+// Keyboard: arrows/WASD walk and look around, +/- zoom
+const held = new Set(); let lastT = 0;
+function lookLoop(t){
+  const dt = lastT ? Math.min(0.05, (t - lastT)/1000) : 0; lastT = t;
+  if (viewer && held.size) {
+    let dy = 0; if (held.has("left")) dy -= 1; if (held.has("right")) dy += 1;
+    let dz = 0; if (held.has("in")) dz -= 1; if (held.has("out")) dz += 1;
+    if (dy) viewer.setYaw(norm(viewer.getYaw() + dy * 100 * dt), false);
+    if (dz) viewer.setHfov(Math.max(40, Math.min(120, viewer.getHfov() + dz * 60 * dt)), false);
+    if (dy) updateWalkButtons();
+  }
+  requestAnimationFrame(lookLoop);
+}
+requestAnimationFrame(lookLoop);
+const KEYMAP = { ArrowLeft:"left", a:"left", A:"left", ArrowRight:"right", d:"right", D:"right", "+":"in", "=":"in", "-":"out", "_":"out" };
+function inGame(){ return !$("game").classList.contains("hidden") && G && !G.locked; }
+document.addEventListener("keydown", e => {
+  if (!inGame()) return;
+  if (KEYMAP[e.key]) { held.add(KEYMAP[e.key]); e.preventDefault(); }
+  else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") { e.preventDefault(); walk("fwd"); }
+  else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") { e.preventDefault(); walk("back"); }
+});
+document.addEventListener("keyup", e => { if (KEYMAP[e.key]) held.delete(KEYMAP[e.key]); });
+window.addEventListener("blur", () => held.clear());
+setInterval(updateWalkButtons, 700);
+
+function startTimer(){
+  if (!S.time) return;
+  G.left = S.time; paintTime();
+  timerId = setInterval(() => { G.left--; paintTime(); if (G.left <= 0) { clearInterval(timerId); submitGuess(true); } }, 1000);
+}
+function paintTime(){
+  const s = Math.max(0, G.left);
+  $("hTime").textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+  $("timer").classList.toggle("low", s <= 10);
+}
+
+function haversine(a, b){
+  const R = 6371, rad = Math.PI/180;
+  const dLat = (b.lat-a.lat)*rad, dLon = (b.lng-a.lng)*rad;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+const fmtKm = d => d < 1 ? `${Math.round(d*1000)} m` : d < 100 ? `${d.toFixed(1).replace(".",",")} km` : `${Math.round(d).toLocaleString("cs")} km`;
+
+function submitGuess(timeout){
+  if (!G || G.locked) return;
+  G.locked = true; clearInterval(timerId);
+  const [lon, lat] = G.loc.geometry.coordinates;
+  const real = L.latLng(lat, lon);
+  let dist = null, pts = 0;
+  if (guessMarker) {
+    dist = haversine(guessMarker.getLatLng(), real);
+    pts = Math.round(5000 * Math.exp(-dist / AREAS[S.region].scale));
+    if (dist < 0.05) pts = 5000;
+  }
+  G.total += pts;
+  G.history.push({ dist, pts });
+  showResult(real, guessMarker?.getLatLng(), dist, pts, timeout);
+}
+
+function showResult(real, guess, dist, pts, timeout){
+  $("game").classList.add("hidden"); $("result").classList.remove("hidden");
+  if (!rmap) { rmap = L.map("rmap", { worldCopyJump:true, keyboard:false }); addBasemaps(rmap); }
+  rmap.eachLayer(l => { if (!(l instanceof L.TileLayer)) rmap.removeLayer(l); });
+  rmap.invalidateSize();
+  L.marker(real, { icon: pinIcon("real") }).addTo(rmap).bindTooltip("Skutečné místo");
+  if (guess) {
+    L.marker(guess, { icon: pinIcon("you") }).addTo(rmap).bindTooltip("Tvůj tip");
+    L.polyline([guess, real], { color:"#1e8f6e", weight:3, dashArray:"6 8" }).addTo(rmap);
+    rmap.fitBounds(L.latLngBounds([guess, real]), { padding:[60,60], maxZoom:15 });
+    $("rDist").innerHTML = `${fmtKm(dist)} vedle · <em>${pts.toLocaleString("cs")}</em> b.`;
+  } else {
+    rmap.setView(real, 6);
+    $("rDist").innerHTML = timeout ? `Čas vypršel · <em>0</em> b.` : `Bez tipu · <em>0</em> b.`;
+  }
+  $("rMeter").style.width = (pts/50) + "%";
+  const p = G.loc.properties || {}, prov = (G.loc.providers||[])[0]?.name;
+  const when = p.datetime ? new Date(p.datetime).toLocaleDateString("cs") : "";
+  const view = `https://api.panoramax.xyz/?focus=pic&pic=${G.loc.id}`;
+  $("rCredit").innerHTML = `Foto: ${prov ? escapeHtml(prov) + ", " : ""}${when} · ${escapeHtml(p.license || "CC BY-SA")} · <a href="${view}" target="_blank" rel="noopener">Otevřít na Panoramaxu</a>`;
+  const last = G.round >= S.rounds;
+  if (last) {
+    let rec = 0; try { rec = +(localStorage.getItem(bestKey())||0); if (G.total > rec) localStorage.setItem(bestKey(), G.total); } catch(e){}
+    const rows = G.history.map((h,i) => `<tr><td>Kolo ${i+1}</td><td>${h.dist==null?"—":fmtKm(h.dist)}</td><td>${h.pts.toLocaleString("cs")} b.</td></tr>`).join("");
+    $("summary").innerHTML = `<div class="big-num">Celkem <em>${G.total.toLocaleString("cs")}</em> / ${(S.rounds*5000).toLocaleString("cs")}</div>${G.total > rec ? '<div class="best">Nový rekord!</div>' : ""}<table>${rows}</table>`;
+    $("next").textContent = "Nová hra";
+  } else {
+    $("summary").innerHTML = `<div class="stat"><small>Celkem</small><b>${G.total.toLocaleString("cs")} b.</b></div>`;
+    $("next").textContent = "Další kolo";
+  }
+  setTimeout(() => rmap.invalidateSize(), 60);
+  $("next").focus();
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !$("game").classList.contains("hidden") && !$("guess").disabled) submitGuess(false);
+  else if ((e.key === " " || e.key === "Enter") && !$("result").classList.contains("hidden") && document.activeElement !== $("next")) $("next").click();
+});
+</script>
+</body>
+</html>
